@@ -1,18 +1,15 @@
-import { createClient } from '@supabase/supabase-js'
 import { NextRequest } from 'next/server'
 import Stripe from 'stripe'
 import { trackServer } from '@/lib/analytics-server'
+import { createAdminClient } from '@/lib/supabase-admin'
+import {
+  activateSubscription,
+  applySubscriptionChange,
+  isFlowcraftCheckout,
+} from '@/lib/subscription-sync'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!)
 const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET!
-
-// Use the service-role Supabase client since webhooks have no user session
-function getSupabaseAdmin() {
-  return createClient(
-    process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_PRIVATE_KEY!,
-  )
-}
 
 export async function POST(request: NextRequest) {
   const body = await request.text()
@@ -35,87 +32,42 @@ export async function POST(request: NextRequest) {
     })
   }
 
-  const supabase = getSupabaseAdmin()
-
   try {
     switch (event.type) {
       case 'checkout.session.completed': {
         const session = event.data.object as Stripe.Checkout.Session
 
-        if (session.mode === 'subscription' && session.customer_email) {
+        if (
+          session.mode === 'subscription' &&
+          isFlowcraftCheckout(session) &&
+          session.payment_status !== 'unpaid' &&
+          session.subscription
+        ) {
           // Backup handler: update user if the redirect didn't catch it
-          const { data: updated, error } = await supabase
-            .from('users')
-            .update({
-              subscribed: true,
-              plan: session.subscription as string,
-              date_subscribed: new Date().toISOString(),
-            })
-            .eq('email', session.customer_email)
-            .select('user_id')
+          const userId = await activateSubscription(createAdminClient(), {
+            userId: session.client_reference_id,
+            email: session.customer_email ?? session.customer_details?.email,
+            subscriptionId: session.subscription as string,
+          })
 
-          if (!error) {
+          if (userId) {
             // Most reliable conversion signal: the browser may never return
             // from Stripe. Keyed by Supabase user id, no email or amount.
-            await trackServer('subscription_started', updated?.[0]?.user_id)
-          }
-
-          if (error) {
-            console.error(
-              'Webhook: Error updating user on checkout.session.completed',
-              error,
-            )
-            throw new Error(
-              'Webhook: Error updating user on checkout.session.completed: ' +
-                error.message,
-            )
+            await trackServer('subscription_started', userId)
+          } else {
+            console.warn(`Webhook: no account for checkout ${session.id}`)
           }
         }
         break
       }
 
-      case 'customer.subscription.updated': {
-        const subscription = event.data.object as Stripe.Subscription
-
-        const updateData: Record<string, any> = {
-          subscribed: subscription.status === 'active',
-        }
-
-        if (subscription.cancel_at_period_end) {
-          updateData.date_cancelled = new Date(
-            subscription.current_period_end * 1000,
-          ).toISOString()
-        } else {
-          updateData.date_cancelled = null
-        }
-
-        const { error } = await supabase
-          .from('users')
-          .update(updateData)
-          .eq('plan', subscription.id)
-
-        if (error) {
-          console.error('Webhook: Error updating user on subscription.updated', error)
-          throw new Error('Webhook: Error updating user on subscription.updated' + ': ' + error.message)
-        }
-        break
-      }
-
+      case 'customer.subscription.updated':
       case 'customer.subscription.deleted': {
-        const subscription = event.data.object as Stripe.Subscription
-
-        const { error } = await supabase
-          .from('users')
-          .update({
-            subscribed: false,
-            date_cancelled: new Date().toISOString(),
-          })
-          .eq('plan', subscription.id)
-
-        if (error) {
-          console.error('Webhook: Error updating user on subscription.deleted', error)
-          throw new Error('Webhook: Error updating user on subscription.deleted' + ': ' + error.message)
-        }
+        await applySubscriptionChange(
+          createAdminClient(),
+          event.data.object as Stripe.Subscription,
+          { deleted: event.type === 'customer.subscription.deleted' },
+        )
         break
       }
 

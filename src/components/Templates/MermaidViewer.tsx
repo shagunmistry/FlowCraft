@@ -13,7 +13,7 @@ async function ensureMermaidInitialized() {
   mermaid.initialize({
     startOnLoad: false,
     theme: 'default',
-    securityLevel: 'loose',
+    securityLevel: 'strict',
   })
   mermaidInited = true
 }

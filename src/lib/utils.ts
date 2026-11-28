@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
+import { sanitizeMarkup } from './sanitize-markup'
 
 export const OPEN_AI_MODEL = 'gpt-4o'
 
@@ -247,7 +248,10 @@ export function sanitizeSVG(svgString: string): {
     }
   }
 
-  // 5. Create a safe data URL for rendering
+  // 5. Remove anything executable. This must come after the unescaping above.
+  cleaned = sanitizeMarkup(cleaned)
+
+  // 6. Create a safe data URL for rendering
   const svgBlob = new Blob([cleaned], { type: 'image/svg+xml' })
   const svgUrl = URL.createObjectURL(svgBlob)
 

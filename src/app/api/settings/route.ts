@@ -1,5 +1,8 @@
 import { createClient } from '@/lib/supabase-auth/server'
 import { NextRequest } from 'next/server'
+import stripe from '@/lib/stripe'
+import { createAdminClient } from '@/lib/supabase-admin'
+import { deleteAccount } from '@/lib/delete-account'
 
 export const dynamic = 'force-dynamic'
 
@@ -166,43 +169,8 @@ export async function DELETE() {
       )
     }
 
-    // Delete user's diagrams first (cascade delete)
-    const { error: diagramsError } = await supabaseClient
-      .from('diagrams')
-      .delete()
-      .eq('user_id', userData.user.id)
-
-    if (diagramsError) {
-      console.error('Error deleting diagrams:', diagramsError)
-    }
-
-    // Delete user record from database
-    const { error: deleteError } = await supabaseClient
-      .from('users')
-      .delete()
-      .eq('user_id', userData.user.id)
-
-    if (deleteError) {
-      return new Response(
-        JSON.stringify({
-          error: `Failed to delete account: ${deleteError.message}`,
-        }),
-        {
-          status: 500,
-          headers: { 'Content-Type': 'application/json' },
-        },
-      )
-    }
-
-    // Delete from Supabase Auth
-    const { error: authDeleteError } = await supabaseClient.auth.admin.deleteUser(
-      userData.user.id,
-    )
-
-    if (authDeleteError) {
-      console.error('Error deleting auth user:', authDeleteError)
-      // Continue anyway as database user is already deleted
-    }
+    await deleteAccount(createAdminClient(), stripe, userData.user.id)
+    await supabaseClient.auth.signOut({ scope: 'local' })
 
     return new Response(
       JSON.stringify({

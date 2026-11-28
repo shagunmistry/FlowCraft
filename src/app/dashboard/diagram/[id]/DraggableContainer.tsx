@@ -140,7 +140,7 @@ export default function DiagramPage({ params }: { params: { id: string } }) {
       mermaid.initialize({
         startOnLoad: false,
         theme: 'default',
-        securityLevel: 'loose',
+        securityLevel: 'strict',
       })
       try {
         if (!mermaidContainerRef.current) return

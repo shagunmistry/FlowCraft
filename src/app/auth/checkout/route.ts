@@ -2,6 +2,13 @@ import { createClient } from '@/lib/supabase-auth/server'
 import { redirect } from 'next/navigation'
 import { NextRequest } from 'next/server'
 import Stripe from 'stripe'
+import { createAdminClient } from '@/lib/supabase-admin'
+import {
+  activateSubscription,
+  grantsAccess,
+  isFlowcraftCheckout,
+  ownsCheckoutSession,
+} from '@/lib/subscription-sync'
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url)
@@ -25,63 +32,35 @@ export async function GET(request: NextRequest) {
   if (
     !session ||
     session.payment_status !== 'paid' ||
-    session.mode !== 'subscription'
+    session.mode !== 'subscription' ||
+    !isFlowcraftCheckout(session)
   ) {
     return redirect('/dashboard')
   }
 
-  const userId = data.user.id
-  const userEmail = data.user.email
-
-  // Check if user exists in DB
-  const { data: existingUser, error: checkUserError } = await supabase
-    .from('users')
-    .select('*')
-    .eq('user_id', userId)
-    .maybeSingle()
-
-  if (checkUserError) {
-    console.error('Error checking user', checkUserError)
-    return redirect(
-      '/error?message=Error checking user! Please contact support.',
-    )
+  const subscriptionId = session.subscription as string
+  if (!ownsCheckoutSession(session, data.user)) {
+    console.warn(`Checkout ${session.id} does not belong to this user`)
+    return redirect('/dashboard')
   }
 
-  if (!existingUser) {
-    // Create user with user_id
-    const { error: createUserError } = await supabase.from('users').insert([
-      {
-        user_id: userId,
-        email: userEmail,
-        subscribed: true,
-        plan: session.subscription,
-        date_subscribed: new Date().toISOString(),
-      },
-    ])
+  // An old session id must not bring back a subscription that has ended.
+  const subscription = await _stripe.subscriptions.retrieve(subscriptionId)
+  if (!grantsAccess(subscription.status)) {
+    return redirect('/dashboard')
+  }
 
-    if (createUserError) {
-      console.error('Error creating user', createUserError)
-      return redirect(
-        '/error?message=Error creating user! Please contact support.',
-      )
-    }
-  } else {
-    // Update existing user subscription status
-    const { error: updateError } = await supabase
-      .from('users')
-      .update({
-        subscribed: true,
-        plan: session.subscription,
-        date_subscribed: new Date().toISOString(),
-      })
-      .eq('user_id', userId)
-
-    if (updateError) {
-      console.error('Error updating user subscription status', updateError)
-      return redirect(
-        '/error?message=Error updating user subscription status! Please contact support.',
-      )
-    }
+  try {
+    await activateSubscription(createAdminClient(), {
+      userId: data.user.id,
+      email: data.user.email,
+      subscriptionId,
+    })
+  } catch (activationError) {
+    console.error('Error activating subscription', activationError)
+    return redirect(
+      '/error?message=Error updating user subscription status! Please contact support.',
+    )
   }
 
   return redirect('/dashboard')

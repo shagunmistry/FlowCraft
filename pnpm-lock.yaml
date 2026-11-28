@@ -107,6 +107,9 @@ importers:
       dagre:
         specifier: ^0.8.5
         version: 0.8.5
+      dompurify:
+        specifier: 3.4.17
+        version: 3.4.17
       elkjs:
         specifier: ^0.9.2
         version: 0.9.3

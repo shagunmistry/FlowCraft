@@ -39,6 +39,9 @@ export async function POST(req: Request) {
     const session = await stripe.checkout.sessions.create({
       payment_method_types: ['card'],
       customer_email: userData.user.email ?? undefined,
+      client_reference_id: userData.user.id,
+      metadata: { app: 'flowcraft' },
+      subscription_data: { metadata: { app: 'flowcraft' } },
       line_items: [
         {
           price: productId,

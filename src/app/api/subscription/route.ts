@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase-auth/server'
 import stripe from '@/lib/stripe'
+import { createAdminClient } from '@/lib/supabase-admin'
 import { NextRequest } from 'next/server'
 import type Stripe from 'stripe'
 
@@ -79,7 +80,7 @@ export async function GET() {
                   recovered.created * 1000,
                 ).toISOString()
               }
-              await supabaseClient
+              await createAdminClient()
                 .from('users')
                 .update(updateData)
                 .eq('user_id', userData.user.id)
@@ -244,7 +245,7 @@ export async function POST(request: NextRequest) {
         })
 
         // Update database
-        await supabaseClient
+        await createAdminClient()
           .from('users')
           .update({
             date_cancelled: new Date(
@@ -284,7 +285,7 @@ export async function POST(request: NextRequest) {
         })
 
         // Update database
-        await supabaseClient
+        await createAdminClient()
           .from('users')
           .update({
             date_cancelled: null,

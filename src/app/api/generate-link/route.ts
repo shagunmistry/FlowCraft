@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase'
 import { createClient } from '@/lib/supabase-auth/server'
+import { createTokenClient } from '@/lib/supabase-auth/token'
 import { generateInviteCode } from '@/lib/utils'
 
 export const maxDuration = 200
@@ -58,17 +59,24 @@ export async function POST(req: Request) {
     diagramId,
   )
 
+  // Database rules only let a signed-in user add their own share, so writes for
+  // a Bearer token must carry that token.
+  const authHeaderToken = bearerUserId ? authHeader!.slice('Bearer '.length) : null
+  const writer = authHeaderToken
+    ? createTokenClient(authHeaderToken)
+    : supabaseClient
+
   // Upload PNG to storage if provided (non-fatal on failure)
   let imageUrl: string | undefined
   if (typeof imagePng === 'string' && imagePng.length > 0) {
     const base64 = imagePng.replace(/^data:image\/png;base64,/, '')
     const bytes = Buffer.from(base64, 'base64')
     const objectPath = `shares/${userId}/${inviteCode}.png`
-    const { error: uploadError } = await supabaseClient.storage
+    const { error: uploadError } = await writer.storage
       .from('images')
       .upload(objectPath, bytes, { contentType: 'image/png', upsert: true })
     if (!uploadError) {
-      const { data: pub } = supabaseClient.storage.from('images').getPublicUrl(objectPath)
+      const { data: pub } = writer.storage.from('images').getPublicUrl(objectPath)
       imageUrl = pub.publicUrl
     } else {
       console.error('Non-fatal: PNG upload failed', uploadError)
@@ -76,7 +84,7 @@ export async function POST(req: Request) {
   }
 
   // Create a new link
-  const { data: link, error: linkError } = await supabaseClient
+  const { data: link, error: linkError } = await writer
     .from('shareable_links')
     .insert([
       {

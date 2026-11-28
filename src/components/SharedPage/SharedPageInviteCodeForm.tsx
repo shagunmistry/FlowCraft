@@ -141,6 +141,7 @@ export default function SharedDiagramInviteCodeForm({
 
       mermaid.initialize({
         startOnLoad: false,
+        securityLevel: 'strict',
         theme: 'forest',
       })
     }

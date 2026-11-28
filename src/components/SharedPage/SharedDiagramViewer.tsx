@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { sanitizeMermaid, sanitizeSVG } from '@/lib/utils'
 import { DiagramViewerShell } from '@/components/DiagramViewer'
 
@@ -17,6 +17,11 @@ export default function SharedDiagramViewer({
   title,
   createdAt,
 }: SharedDiagramViewerProps) {
+  // Stored markup can only be sanitized in the browser, so it is added after
+  // mount. Rendering it during hydration would leave the server's empty node.
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => setMounted(true), [])
+
   const diagramData = useMemo(() => {
     const result: {
       mermaidCode?: string | null
@@ -30,7 +35,7 @@ export default function SharedDiagramViewer({
       if (['illustration', 'generated_image'].includes(type)) {
         result.imageUrl = data
       } else if (type === 'infographic') {
-        result.svgCode = sanitizeSVG(data).svgContent
+        result.svgCode = mounted ? sanitizeSVG(data).svgContent : null
       } else if (type.toLowerCase() === 'flow diagram') {
         const parsed = JSON.parse(data)
         // Handle double-stringified data
@@ -56,7 +61,7 @@ export default function SharedDiagramViewer({
     }
 
     return result
-  }, [type, data])
+  }, [type, data, mounted])
 
   return (
     <DiagramViewerShell

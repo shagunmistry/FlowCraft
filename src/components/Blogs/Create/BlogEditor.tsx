@@ -2,8 +2,6 @@
 import { useState } from 'react'
 import ErrorAlert from '@/components/ErrorAlert'
 import { BlogPost } from '../schema'
-import { supabase } from '@/lib/supabase'
-import { createClient } from '@/lib/supabase-auth/client'
 
 export default function BlogEditor() {
   const [showError, setShowError] = useState(false)
@@ -14,7 +12,6 @@ export default function BlogEditor() {
     const form = e.target
     const formData = new FormData(form)
     const dataToInsert = Object.fromEntries(formData)
-    console.log(dataToInsert)
 
     if (
       dataToInsert.title === '' ||
@@ -28,26 +25,19 @@ export default function BlogEditor() {
     }
 
     setShowError(false)
-    // post to Supabase `blog_posts` table
-    const client = createClient()
-    const { data, error } = await client.from('blog_posts').insert([
-      {
-        title: dataToInsert.title,
-        description: dataToInsert.summary,
-        image_url: dataToInsert.image_url,
-        content: dataToInsert.content,
-        created_at: new Date().toISOString(),
-        published_at: new Date().toISOString(),
-      },
-    ])
+    const res = await fetch('/api/blog-posts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(dataToInsert),
+    })
 
-    if (error) {
+    if (!res.ok) {
+      const { error } = await res.json().catch(() => ({ error: null }))
       setShowError(true)
-      console.error('Error inserting blog post', error)
+      setErrorMessage(error || 'Could not create the blog post')
       return
     }
 
-    console.log('Blog post inserted', data)
     form.reset()
   }
 

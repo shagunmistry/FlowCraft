@@ -21,7 +21,7 @@ const DiagramDisplay: React.FC<DiagramDisplayProps> = ({ svgCode, mermaidCode, i
       mermaid.initialize({
         startOnLoad: false,
         theme: 'default',
-        securityLevel: 'loose',
+        securityLevel: 'strict',
       });
 
       try {

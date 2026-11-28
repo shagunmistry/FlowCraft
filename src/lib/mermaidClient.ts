@@ -35,7 +35,7 @@ export function getMermaid() {
       await waitForFonts()
       mermaid.initialize({
         startOnLoad: false,
-        securityLevel: 'loose',
+        securityLevel: 'strict',
       })
       return mermaid
     })()
