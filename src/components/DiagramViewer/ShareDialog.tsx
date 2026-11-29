@@ -26,6 +26,7 @@ export default function ShareDialog({
   const [copied, setCopied] = useState<'current' | 'share' | null>(null)
   const [generatingLink, setGeneratingLink] = useState(false)
   const [shareableLink, setShareableLink] = useState<string | null>(null)
+  const [linkError, setLinkError] = useState(false)
 
   const currentUrl = typeof window !== 'undefined' ? window.location.href : ''
 
@@ -49,6 +50,7 @@ export default function ShareDialog({
   const handleGenerateLink = async () => {
     if (!diagramId) return
     setGeneratingLink(true)
+    setLinkError(false)
     try {
       const res = await fetch('/api/generate-link', {
         method: 'POST',
@@ -59,9 +61,12 @@ export default function ShareDialog({
       if (data.result?.link) {
         track('share_created', { surface: 'viewer' })
         setShareableLink(data.result.link)
+      } else {
+        setLinkError(true)
       }
     } catch (err) {
       console.error('Failed to generate link:', err)
+      setLinkError(true)
     } finally {
       setGeneratingLink(false)
     }
@@ -70,6 +75,7 @@ export default function ShareDialog({
   const handleClose = () => {
     setCopied(null)
     setShareableLink(null)
+    setLinkError(false)
     onClose()
   }
 
@@ -190,6 +196,11 @@ export default function ShareDialog({
                               : '+ Generate shareable link'}
                           </span>
                         </button>
+                      )}
+                      {linkError && (
+                        <p role="alert" className="mt-3 text-xs text-signal">
+                          Could not create the link. Please try again.
+                        </p>
                       )}
                     </div>
                   )}

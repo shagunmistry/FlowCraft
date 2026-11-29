@@ -2,13 +2,14 @@ import { supabase } from '@/lib/supabase'
 import { createClient } from '@/lib/supabase-auth/server'
 import { createTokenClient } from '@/lib/supabase-auth/token'
 import { generateInviteCode } from '@/lib/utils'
+import { resolveShareContent } from '@/lib/share-content'
 
 export const maxDuration = 200
 
 export async function POST(req: Request) {
   const body = await req.json()
 
-  const { diagramData, diagramId, type, title, imagePng } = body
+  const { imagePng } = body
 
   // Check if the user is authenticated with supabase auth
   const supabaseClient = await createClient()
@@ -43,12 +44,29 @@ export async function POST(req: Request) {
       { status: 401 }
     )
   }
-  if (!diagramData) {
+  // Database rules only let a signed-in user read their diagrams and add their
+  // own share, so requests with a Bearer token must carry that token.
+  const writer = bearerUserId
+    ? createTokenClient(authHeader!.slice('Bearer '.length))
+    : supabaseClient
+
+  let content
+  try {
+    content = await resolveShareContent(writer, userId, body)
+  } catch (error) {
+    console.error('Error loading diagram to share', error)
     return new Response(
-      JSON.stringify({ error: 'Missing diagramData' }),
-      { status: 400 }
+      JSON.stringify({ error: 'There was an error saving the link' }),
+      { status: 500 },
     )
   }
+  if (!content) {
+    return new Response(
+      JSON.stringify({ error: 'Missing diagram content' }),
+      { status: 400 },
+    )
+  }
+  const { diagramData, diagramId, type, title } = content
 
   const inviteCode = generateInviteCode(7)
 
@@ -58,13 +76,6 @@ export async function POST(req: Request) {
     'for diagram:',
     diagramId,
   )
-
-  // Database rules only let a signed-in user add their own share, so writes for
-  // a Bearer token must carry that token.
-  const authHeaderToken = bearerUserId ? authHeader!.slice('Bearer '.length) : null
-  const writer = authHeaderToken
-    ? createTokenClient(authHeaderToken)
-    : supabaseClient
 
   // Upload PNG to storage if provided (non-fatal on failure)
   let imageUrl: string | undefined

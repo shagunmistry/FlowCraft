@@ -56,7 +56,8 @@ export default async function SharedDiagramPage({ params }: Props) {
     .select('id, type, data, title, created_at')
     .eq('id', id)
 
-  if (error || !data || data.length === 0) {
+  // A share without a type cannot be displayed.
+  if (error || !data?.[0]?.type) {
     return notFound()
   }
 
