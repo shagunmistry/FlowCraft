@@ -17,6 +17,7 @@ import ShareDialog from './ShareDialog'
 import DownloadMenu from './DownloadMenu'
 import DiagramCanvas, { DiagramCanvasHandle } from './DiagramCanvas'
 import TrackedLink from '@/components/TrackedLink.client'
+import { isInHeaderZone } from '@/lib/viewer-header'
 
 export interface DiagramViewerShellProps {
   title: string
@@ -104,7 +105,9 @@ export default function DiagramViewerShell({
 
   const handleMouseMoveOnShell = useCallback(
     (e: React.MouseEvent) => {
-      if (e.clientY < 80) {
+      // The viewer can start below the site navbar, so measure from its top.
+      const viewerTop = e.currentTarget.getBoundingClientRect().top
+      if (isInHeaderZone(e.clientY, viewerTop)) {
         setHeaderVisible(true)
         if (headerTimerRef.current) clearTimeout(headerTimerRef.current)
       } else if (headerVisible) {
