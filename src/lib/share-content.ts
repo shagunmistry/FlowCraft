@@ -24,16 +24,13 @@ export async function resolveShareContent(
 
   const { data, error } = await db
     .from('diagrams')
-    .select('type, title, data, image_url')
+    .select('type, title, data')
     .eq('id', diagramId)
     .eq('user_id', userId)
   if (error) throw new Error(`Could not load diagram: ${error.message}`)
 
   const saved = data?.[0]
-  if (!saved?.type) return null
-  // Illustrations keep their picture in image_url.
-  const content = saved.type === 'illustration' ? saved.image_url : saved.data
-  if (!content) return null
+  if (!saved?.type || !saved.data) return null
 
-  return { diagramId, diagramData: content, type: saved.type, title: saved.title }
+  return { diagramId, diagramData: saved.data, type: saved.type, title: saved.title }
 }

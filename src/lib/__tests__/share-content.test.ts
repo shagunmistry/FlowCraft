@@ -8,7 +8,6 @@ const row = (over = {}) => ({
   type: 'flowchart',
   title: 'Mine',
   data: 'flowchart TD\n A-->B',
-  image_url: null,
   ...over,
 })
 const db = (over = {}) => fakeDb({ diagrams: [row(over)] }).client
@@ -30,7 +29,7 @@ describe('resolveShareContent', () => {
 
   it('shares the picture of an illustration', async () => {
     const result = await resolveShareContent(
-      db({ type: 'illustration', data: 'a prompt', image_url: 'https://x/i.png' }),
+      db({ type: 'illustration', data: 'https://x/i.png' }),
       'u1',
       { diagramId: 'd1' },
     )

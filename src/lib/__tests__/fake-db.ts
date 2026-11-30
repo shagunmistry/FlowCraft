@@ -7,6 +7,7 @@ export function fakeDb(tables: Record<string, Row[]>, failOn: string[] = []) {
     tables[table] ??= []
     let op = 'select'
     let values: Row = {}
+    let columns: string[] = []
     const filters: [string, any][] = []
     const run = () => {
       const key = `${op}:${table}`
@@ -17,13 +18,22 @@ export function fakeDb(tables: Record<string, Row[]>, failOn: string[] = []) {
         tables[table].push({ ...values })
         return { data: [values], error: null }
       }
+      // Like Postgres, reject a column the table does not have.
+      const first = tables[table][0]
+      const unknown = first && columns.find((c) => !(c in first))
+      if (unknown) {
+        return { data: null, error: { message: `column ${table}.${unknown} does not exist` } }
+      }
       const hits = tables[table].filter(match)
       if (op === 'update') hits.forEach((r) => Object.assign(r, values))
       if (op === 'delete') tables[table] = tables[table].filter((r) => !match(r))
       return { data: hits, error: null }
     }
     const q: any = {
-      select: () => q,
+      select: (list?: string) => {
+        if (list && list !== '*') columns = list.split(',').map((c) => c.trim())
+        return q
+      },
       insert: (v: Row | Row[]) => ((op = 'insert'), (values = Array.isArray(v) ? v[0] : v), q),
       update: (v: Row) => ((op = 'update'), (values = v), q),
       delete: () => ((op = 'delete'), q),
